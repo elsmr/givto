@@ -136,11 +136,13 @@ test('Family: settings, draw, changes after the draw, .ics, next edition', async
     expect((await groupOf(db, slug)).members.find((m) => m.userId === dan.id)?.status).toBe('removed');
   });
 
-  await test.step('re-draw keeps a valid draw and the old one in history', async () => {
+  await test.step('re-draw keeps a valid draw; every replaced one is in history', async () => {
+    const before = (await editionOf(db, slug, 1)).draw!;
     ok(await ann.trpc.mutate('draw.redraw', edition1));
     const { draw } = await editionOf(db, slug, 1);
     expectValidDraw(draw?.assignments, Object.values(id), await rules());
-    expect(draw?.history).toHaveLength(1);
+    expect(draw?.history).toHaveLength(before.history.length + 1);
+    expect(draw?.history.at(-1)?.assignments).toEqual(before.assignments);
   });
 
   await test.step('.ics is valid: stable UID, SEQUENCE bumps when gift day changes', async () => {

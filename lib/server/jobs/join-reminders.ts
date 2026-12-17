@@ -1,7 +1,9 @@
 import { JoinReminderEmail, joinReminderSubject } from '../../../emails/join-reminder';
+import { isDrawn } from '../../schema/edition';
 import { INVITE_MS } from '../../schema/invite';
 import type { Collections } from '../db';
 import { newId } from '../db';
+import { drawParticipantIds } from '../draw/rules';
 import { sendNotice } from '../mail/notice';
 import { memberRecipient } from '../mail/recipients';
 import { inviteUrl } from '../mail/urls';
@@ -61,6 +63,7 @@ export const sendJoinReminders = async (db: Collections, now: Date) => {
 /**
  * Invitees whose invite ran out are out (98), as if they declined: of the current edition and its draw. Expiry is
  * `invitedAt` + 7 days, the same as the draw reads it (draw/rules.ts); the expired invites themselves are gone by TTL.
+ * Not while they're in the draw (115): the organizer resends or removes; once it's done they're declined.
  */
 export const declineExpiredInvitees = async (db: Collections, now: Date, groupIds?: string[]) => {
   const expired = { status: 'invited' as const, invitedAt: { $lte: new Date(now.getTime() - INVITE_MS) } };
@@ -80,6 +83,8 @@ export const declineExpiredInvitees = async (db: Collections, now: Date, groupId
     // A fresh read per invitee: removeMember rewrites the keep-apart rows from the group it's given.
     const group = await db.groups.findOne({ _id: groupId, members: { $elemMatch: { id: memberId, ...expired } } });
     if (!group) return 'skipped';
+    const edition = await currentEdition(db, groupId);
+    if (edition && isDrawn(edition) && drawParticipantIds(group, edition, now).includes(memberId)) return 'skipped';
     await removeMember(db, group, memberId, 'declined');
     return 'declined';
   });

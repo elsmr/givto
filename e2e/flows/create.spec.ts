@@ -211,3 +211,26 @@ test('joining with a typed name someone in the group already has: what was typed
   await expect(page.getByText("There's already someone called Ann here. Add an initial?")).toBeVisible();
   await expect(page.getByLabel('Your name')).toHaveValue('Ann');
 });
+
+test('declining an email invite asks first, and says so when names are drawn already', async ({ page, signIn, secrets }) => {
+  const [ann, bob, cee] = await Promise.all([signIn('ann'), signIn('bob'), signIn('cee')]);
+  const group = ok(await ann.trpc.mutate('group.create', { name: 'Maybe', organizerName: 'Ann', timeZone: 'Europe/Brussels', exchangeMode: 'inPerson' }));
+  for (const [person, name] of [[bob, 'Bob'], [cee, 'Cee']] as const) {
+    ok(await person.trpc.mutate('join.accept', { groupSlug: group.slug, token: group.joinToken, name }));
+  }
+  const gus = uniqueEmail('gus');
+  secrets.push(gus);
+  ok(await ann.trpc.mutate('invite.send', { groupSlug: group.slug, email: gus }));
+  ok(await ann.trpc.mutate('draw.run', { groupSlug: group.slug, editionNumber: 1 }));
+  await page.goto(`/g/${group.slug}/join?invite=${await inviteTokenFrom(gus)}`);
+  await page.getByRole('button', { name: 'No thanks' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText("Names are drawn already and you're in");
+  await dialog.getByRole('button', { name: 'Go back' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(ok(await ann.trpc.query('group.get', { groupSlug: group.slug })).members.find((m) => m.name === gus)?.status).toBe('invited');
+  await page.getByRole('button', { name: 'No thanks' }).click();
+  await dialog.getByRole('button', { name: 'Sit this one out' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'No problem!' })).toBeVisible();
+  expect(ok(await ann.trpc.query('group.get', { groupSlug: group.slug })).members.find((m) => m.name === gus)?.status).toBe('declined');
+});

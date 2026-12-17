@@ -52,6 +52,8 @@ export type JoinPreview = {
   budget?: Price | null;
   /** The current edition's kind (88, 90), for the description. */
   kind?: EditionKind;
+  /** The invitee has a giftee and declining hands someone else a new one (115): before gift day only. */
+  inDraw?: boolean;
 };
 
 export const joinLinkPreview = (group: Group): JoinPreview => ({

@@ -1,5 +1,5 @@
-// Email invitees who haven't answered yet are in the draw (98); declining or letting the invite
-// expire takes them out like leaving does.
+// Email invitees who haven't answered yet are in the draw (98); declining takes them out like leaving does, the
+// pairs it replaced kept (115). An invite running out takes them out before the draw, not after it (115).
 import { expect, latestMail, ok, runJob, test, uniqueEmail, type TestDb, type User } from '../fixtures';
 import { codeOf, createFamily, inviteTokenFrom, joinAll, memberByEmail, signInEmail } from './s1-group';
 
@@ -41,19 +41,22 @@ test('an invitee is drawn, hears it with an invite link, and keeps the giftee on
   expect(await assignmentsOf(db, slug)).toEqual(drawn);
 });
 
-test('declining after the draw takes the invitee out', async ({ signIn, newClient, secrets, db }) => {
+test('declining after the draw takes the invitee out and keeps the pairs it replaced', async ({ signIn, newClient, secrets, db }) => {
   const [ann, bob, cee] = await Promise.all([signIn('ann'), signIn('bob'), signIn('cee')]);
   const { slug, email, memberId, edition } = await familyWith(ann, [[bob, 'Bob'], [cee, 'Cee']], secrets, 'gus');
   ok(await ann.trpc.mutate('draw.run', edition));
+  const drawn = await assignmentsOf(db, slug);
   const token = await inviteTokenFrom(email);
   ok(await (await newClient()).trpc.mutate('invite.decline', { groupSlug: slug, token }));
   const after = await assignmentsOf(db, slug);
   expect(Object.keys(after)).toHaveLength(3);
   expect([...Object.keys(after), ...Object.values(after)]).not.toContain(memberId);
   expect(ok(await ann.trpc.query('group.get', { groupSlug: slug })).edition?.participantIds).not.toContain(memberId);
+  const { _id: groupId } = (await db.groups.findOne({ slug }))!;
+  expect((await db.editions.findOne({ groupId, number: 1 }))!.draw?.history.map((h) => h.assignments)).toEqual([drawn]);
 });
 
-test('an expired invite: not counted for the draw, and taken out after it', async ({ signIn, secrets, db }) => {
+test('an expired invite: not counted for the draw, but stays in once drawn until the edition is done', async ({ signIn, secrets, db }) => {
   const [ann, bob, cee] = await Promise.all([signIn('ann'), signIn('bob'), signIn('cee')]);
   const early = await familyWith(ann, [[bob, 'Bob']], secrets, 'ivy');
   await db.groups.updateOne({ slug: early.slug, 'members.id': early.memberId }, { $set: { 'members.$.invitedAt': new Date(Date.now() - 8 * DAY) } });
@@ -63,10 +66,31 @@ test('an expired invite: not counted for the draw, and taken out after it', asyn
   ok(await ann.trpc.mutate('draw.run', late.edition));
   expect((await assignmentsOf(db, late.slug))[late.memberId]).toBeDefined();
   const { _id: groupId } = (await db.groups.findOne({ slug: late.slug }))!;
-  await runJob('reminders', { now: new Date(Date.now() + 8 * DAY).toISOString(), groupIds: [groupId] });
-  const after = await assignmentsOf(db, late.slug);
-  expect(Object.keys(after)).toHaveLength(3);
-  expect([...Object.keys(after), ...Object.values(after)]).not.toContain(late.memberId);
-  const { members } = ok(await ann.trpc.query('group.get', { groupSlug: late.slug }));
-  expect(members.find((m) => m.id === late.memberId)?.status).toBe('declined');
+  const drawn = await assignmentsOf(db, late.slug);
+  await db.groups.updateOne({ slug: late.slug, 'members.id': late.memberId }, { $set: { 'members.$.invitedAt': new Date(Date.now() - 8 * DAY) } });
+  await runJob('reminders', { groupIds: [groupId] });
+  expect(await assignmentsOf(db, late.slug)).toEqual(drawn);
+  const after = ok(await ann.trpc.query('group.get', { groupSlug: late.slug }));
+  expect(after.members.find((m) => m.id === late.memberId)?.status).toBe('invited');
+  expect(after.edition?.participantIds).toContain(late.memberId);
+
+  await db.editions.updateOne({ groupId, number: 1 }, { $set: { status: 'done' } });
+  await runJob('reminders', { groupIds: [groupId] });
+  const done = ok(await ann.trpc.query('group.get', { groupSlug: late.slug }));
+  expect(done.members.find((m) => m.id === late.memberId)?.status).toBe('declined');
+  expect(await assignmentsOf(db, late.slug)).toEqual(drawn);
+});
+
+test('an invite that ran out before the draw stays out after it, and is declined', async ({ signIn, secrets, db }) => {
+  const [ann, bob, cee] = await Promise.all([signIn('ann'), signIn('bob'), signIn('cee')]);
+  const { slug, memberId, edition } = await familyWith(ann, [[bob, 'Bob'], [cee, 'Cee']], secrets, 'kim');
+  await db.groups.updateOne({ slug, 'members.id': memberId }, { $set: { 'members.$.invitedAt': new Date(Date.now() - 8 * DAY) } });
+  ok(await ann.trpc.mutate('draw.run', edition));
+  const drawn = await assignmentsOf(db, slug);
+  expect(Object.keys(drawn)).toHaveLength(3);
+  expect(ok(await ann.trpc.query('group.get', { groupSlug: slug })).edition?.participantIds).not.toContain(memberId);
+  const { _id: groupId } = (await db.groups.findOne({ slug }))!;
+  await runJob('reminders', { groupIds: [groupId] });
+  expect(ok(await ann.trpc.query('group.get', { groupSlug: slug })).members.find((m) => m.id === memberId)?.status).toBe('declined');
+  expect(await assignmentsOf(db, slug)).toEqual(drawn);
 });

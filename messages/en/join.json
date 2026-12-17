@@ -64,6 +64,11 @@
     "send-code": "Email me a code",
     "sign-out": "Sign out",
     "decline": "No thanks",
+    "decline-title": "Sit this one out?",
+    "decline-description": "You won't join {group}.",
+    "decline-drawn": "Names are drawn already and you're in: if you say no, someone else gets a new person to give to.",
+    "decline-cancel": "Go back",
+    "decline-confirm": "Sit this one out",
     "declined-title": "No problem!",
     "declined": "{organizer} will see that you're sitting this one out.",
     "home": "Go to the home page"
