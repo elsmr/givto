@@ -1,6 +1,6 @@
 import { findStuckGivers, type Exclusion } from '../../draw';
 import { toExclusions } from '../../exclusions';
-import { drawsNames, type Edition } from '../../schema/edition';
+import { drawsNames, isDrawn, type Edition } from '../../schema/edition';
 import { MIN_PARTICIPANTS, type Group } from '../../schema/group';
 import { INVITE_MS } from '../../schema/invite';
 import type { Member } from '../../schema/member';
@@ -9,16 +9,17 @@ import { AppError } from '../errors';
 
 /**
  * Who's in the draw: ticked for this edition and a joined member of the group, or invited by email (98) with the
- * invite still running. `invitedAt` and not the invite itself: the TTL index deletes expired invites.
- * A done edition keeps who was in it, whatever happened in the group since (100).
+ * invite still running, or drawn in (115: only the link expires then). `invitedAt` and not the invite
+ * itself: the TTL index deletes expired invites. A done edition keeps who was in it, whatever happened in the
+ * group since (100).
  */
 export const drawParticipantIds = (group: Group, edition: Edition, now = new Date()): string[] => {
   const invitedSince = now.getTime() - INVITE_MS;
+  const inviteCounts = (m: Member) =>
+    (isDrawn(edition) && m.id in (edition.draw?.assignments ?? {})) || (m.invitedAt?.getTime() ?? 0) > invitedSince;
   const isIn = (memberId: string) =>
     edition.status === 'done' ||
-    group.members.some(
-      (m) => m.id === memberId && (m.status === 'joined' || (m.status === 'invited' && (m.invitedAt?.getTime() ?? 0) > invitedSince))
-    );
+    group.members.some((m) => m.id === memberId && (m.status === 'joined' || (m.status === 'invited' && inviteCounts(m))));
   return edition.participants.filter((p) => p.participates && p.status !== 'declined' && isIn(p.memberId)).map((p) => p.memberId);
 };
 

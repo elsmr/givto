@@ -1,6 +1,16 @@
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { FlowPage, MessageCard } from '@/components/shell/flow-page';
 import { Button, buttonVariants } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { LogoAnimation } from '@/components/logo-animation/logo-animation';
@@ -26,7 +36,7 @@ type InviteFlowProps = { slug: string; token: string; preview: JoinPreview & { i
 
 /**
  * Email invite (45, secondary): bound to one address, single-use; accept to land on the group (saying your name if the
- * account has none, or when someone in the group already has it, 105), or decline (48).
+ * account has none, or when someone in the group already has it, 105), or decline (48) after confirming (115).
  */
 export const InviteFlow = ({ slug, token, preview }: InviteFlowProps) => {
   const t = useTranslations('join');
@@ -92,7 +102,7 @@ export const InviteFlow = ({ slug, token, preview }: InviteFlowProps) => {
   const verify = async (otp: string) => {
     if (await emailCode.verify(email, otp)) acceptInvite();
   };
-  const error = accept.error ?? decline.error;
+  const error = accept.error;
   const errorCode = error && appErrorCode(error) !== 'NAME_REQUIRED' && knownAppError(error, knownErrors);
   const busy = emailCode.busy || accept.isPending || accept.isSuccess || decline.isPending;
 
@@ -145,9 +155,29 @@ export const InviteFlow = ({ slug, token, preview }: InviteFlowProps) => {
             {signedInEmail && signedInEmail !== email && (
               <Button size="lg" disabled={busy} onClick={() => void authClient.signOut()}>{t('invite.sign-out')}</Button>
             )}
-            <Button size="lg" variant="neutral" disabled={busy} onClick={() => decline.mutate({ groupSlug: slug, token })}>
-              {t('invite.decline')}
-            </Button>
+            <Dialog>
+              <DialogTrigger render={<Button size="lg" variant="neutral" disabled={busy} />}>{t('invite.decline')}</DialogTrigger>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>{t('invite.decline-title')}</DialogTitle>
+                  <DialogDescription>
+                    {t('invite.decline-description', { group: preview.groupName })}
+                    {preview.inDraw && ` ${t('invite.decline-drawn')}`}
+                  </DialogDescription>
+                </DialogHeader>
+                {decline.error && (
+                  <p role="alert" className="text-danger">
+                    {t(`errors.${knownAppError(decline.error, knownErrors)}`, { name: '' })}
+                  </p>
+                )}
+                <DialogFooter>
+                  <DialogClose render={<Button variant="neutral" />}>{t('invite.decline-cancel')}</DialogClose>
+                  <Button variant="danger" disabled={busy} onClick={() => decline.mutate({ groupSlug: slug, token })}>
+                    {t('invite.decline-confirm')}
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
           </div>
           {!signedInEmail && <GoogleSignIn callbackURL={router.asPath} />}
         </div>

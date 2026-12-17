@@ -2,7 +2,7 @@ import { changedSantas } from '../../draw-patch';
 import type { Assignments, Draw, Edition } from '../../schema/edition';
 import type { Collections } from '../db';
 
-/** The draw's history with the current result added (27: kept for re-draws). */
+/** The draw's history with the current result added (27: kept for re-draws; 115: and for patches). */
 export const historyWith = (draw: Draw | undefined, now: Date): Draw['history'] =>
   draw && Object.keys(draw.assignments).length > 0
     ? [...draw.history, { assignments: draw.assignments, drawnAt: draw.drawnAt, replacedAt: now }]
@@ -12,7 +12,7 @@ export const historyWith = (draw: Draw | undefined, now: Date): Draw['history'] 
  * Replaces a finished draw's assignments, unless someone else changed the draw first (then
  * false: re-read and try again). Santas with a different giftee are told in-app
  * (`gifteeChangedAt`) and lose their Dibs! in this edition: those were for their old giftee.
- * `redraw`: a whole new draw, the old one goes to history, and who caused it.
+ * The replaced assignments go to history (115: recoverable). `redraw`: a whole new draw, and who caused it.
  * Guesses (62) go with a whole new draw; a slot change keeps them: dropping only the
  * guesses of people whose Santa changed would tell them so.
  */
@@ -31,7 +31,8 @@ export const saveDraw = async (
     {
       $set: {
         'draw.assignments': next,
-        ...(redraw && { 'draw.drawnAt': now, 'draw.history': historyWith(edition.draw, now), 'draw.redrawCause': redraw }),
+        'draw.history': historyWith(edition.draw, now),
+        ...(redraw && { 'draw.drawnAt': now, 'draw.redrawCause': redraw }),
         'participants.$[changed].gifteeChangedAt': now,
         drawNoticesPendingAt: now,
         updatedAt: now,

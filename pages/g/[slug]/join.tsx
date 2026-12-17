@@ -78,6 +78,7 @@ export const getServerSideProps: GetServerSideProps<JoinPageProps> = async ({ pa
         giftDay: upcoming?.giftDay?.date ?? null,
         budget: upcoming?.budget ?? null,
         kind: upcoming?.kind ?? 'secretSanta',
+        inDraw: Boolean(found && upcoming?.status === 'drawn' && upcoming.draw && found.invite.memberId in upcoming.draw.assignments),
       },
       origin: new URL(requireEnv('BETTER_AUTH_URL')).origin,
       locale,

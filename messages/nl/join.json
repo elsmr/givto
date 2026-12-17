@@ -64,6 +64,11 @@
     "send-code": "Mail me een code",
     "sign-out": "Uitloggen",
     "decline": "Nee, bedankt",
+    "decline-title": "Deze keer niet meedoen?",
+    "decline-description": "Je doet dan niet mee met {group}.",
+    "decline-drawn": "Er is al geloot en jij zit erbij: zeg je nee, dan krijgt iemand anders een nieuwe naam.",
+    "decline-cancel": "Terug",
+    "decline-confirm": "Niet meedoen",
     "declined-title": "Geen probleem!",
     "declined": "{organizer} ziet dat je deze keer niet meedoet.",
     "home": "Naar de startpagina"
